@@ -871,11 +871,11 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
     G.spawnT -= dt; G.formT -= dt;
     if (!G.boss && G.stageT >= 50) { G.bossN++; G.boss = addEnemy('boss', 0); $('boss').hidden = false; $('bossBar').style.width = '100%'; var bn = $('boss').querySelector('span'); if (bn) bn.textContent = BNAME[SI()]; toast('경고! ' + BNAME[SI()]); return; }
     if (G.formT <= 0 && !G.boss) {
-      G.formT = Math.max(3.5, 7.5 - lv * 0.5) * DF.spawn;
+      G.formT = Math.max(3.5, 7.5 - lv * 0.5) * DF.spawn / Math.min(2, 1 + 0.04 * ((G.wave || 1) - 1));
       var cx = rnd(-F.lw + 2.4, F.lw - 2.4); for (var i = -2; i <= 2; i++) { var e = addEnemy('drone', cx + i * 1.1); e.z = F.sp - Math.abs(i) * 1.6 * F.vm; }
     }
     if (G.spawnT <= 0) {
-      G.spawnT = (G.boss ? 2.2 : Math.max(0.35, 0.95 - G.t * 0.006)) * DF.spawn * rnd(0.8, 1.2);
+      G.spawnT = (G.boss ? 2.2 : Math.max(0.35, 0.95 - G.t * 0.006)) * DF.spawn * rnd(0.8, 1.2) / Math.min(2.5, 1 + 0.05 * ((G.wave || 1) - 1));
       if (enemies.length > DF.cap) return;
       var r = Math.random(), t = G.stageT + G.stage * 8, mx = MIX[SI()];
       if (G.boss) addEnemy('rock');
@@ -999,6 +999,18 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
     var rg = mk(geo.torus, M.yellow, 0.62); rg.rotation.x = Math.PI / 2; g.add(rg); g.add(glow(0xffd54a, 1.7, 0.85));
     g.position.set(x, 0, z); world.add(g); pups.push({ g: g, k: 'C', v: n || 5, x: x, z: z, t: 0, ring: rg });
   }
+  function waveNeedFor(w) { return Math.min(70, 10 + 4 * w); }
+  function waveKill() {
+    if (G.boss) return; G.waveKills = (G.waveKills || 0) + 1;
+    if (G.waveKills >= G.waveNeed) {
+      var w = G.wave, bonus = gainCoins(Math.round((8 + w * 3) * DF.coin)); G.score += 200 * w; G.wave++; G.waveKills = 0; G.waveNeed = waveNeedFor(G.wave);
+      G.spawnT = Math.max(G.spawnT, 2.4); popFlash(0.25);
+      if (w % 5 === 0) dropPU(P.x, P.z - 9, G.lives < 4 ? 'L' : 'B');
+      toast('웨이브 ' + w + ' 클리어! 코인 +' + bonus + (w % 5 === 0 ? ' · 보너스 아이템!' : ''));
+      setTimeout(function () { if (G.state === 'playing') toast('웨이브 ' + G.wave + ' 시작'); }, 1500);
+    }
+    hud();
+  }
   function gainCoins(n) { n = Math.round(n * (G.coinX || 1) * collMult()); coins += n; G.runCoins = (G.runCoins || 0) + n; saveShop(); paintCoins(); return n; }
   function takePU(p, by) {
     if (p.k === 'C') { Snd.pick(); gainCoins(p.v); spark(p.x, p.z, 0xffd54a, 1.6, 0.3, 0, 0, 0); hud(); return; }
@@ -1103,7 +1115,7 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
       dropPU(e.x - 1.0, e.z, G.weapon < 7 ? 'W' : allies.length < 3 ? 'A' : 'S'); dropPU(e.x + 1.0, e.z, G.lives < 3 ? 'L' : 'B');
       var bc = gainCoins(Math.round(40 * DF.coin)); toast('보스 격파! 코인 +' + bc); for (var ci = 0; ci < 7; ci++) dropCoin(e.x + (ci - 3) * 0.9, e.z - Math.abs(ci - 3) * 0.5, 5);
       eBul.forEach(function (b) { world.remove(b.m); }); eBul.length = 0;
-    } else { G.kills = (G.kills || 0) + 1; if (G.kills % 18 === 0 && (G.weapon < 7 || allies.length < 3)) dropPU(e.x, e.z, G.weapon < 7 ? 'W' : 'A'); else { dropPU(e.x, e.z); if (Math.random() < 0.2) dropCoin(e.x, e.z, 5); } }
+    } else { G.kills = (G.kills || 0) + 1; waveKill(); if (G.kills % 18 === 0 && (G.weapon < 7 || allies.length < 3)) dropPU(e.x, e.z, G.weapon < 7 ? 'W' : 'A'); else { dropPU(e.x, e.z); if (Math.random() < 0.2) dropCoin(e.x, e.z, 5); } }
     if (e.type === 'splitter') for (var k2 = -1; k2 <= 1; k2++) { var c2 = addEnemy('rock', e.x + k2 * 0.9); c2.z = e.z; c2.vx = k2 * 2.2 + rnd(-0.5, 0.5); }
     removeEnemy(i); hud(); return true;
   }
@@ -1186,9 +1198,9 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
 
   var last = 0, lastHud = '';
   function hud() {
-    var s = G.score + '|' + G.lives + '|' + G.bombs + '|' + G.weapon + '|' + G.shield + '|' + G.level + '|' + G.stage + '|' + G.runCoins + '|' + allies.map(function (a) { return a.lv; }).join();
+    var s = G.score + '|' + G.lives + '|' + G.bombs + '|' + G.weapon + '|' + G.shield + '|' + G.level + '|' + G.stage + '|' + G.runCoins + '|' + G.wave + ':' + G.waveKills + ':' + (G.boss ? 1 : 0) + '|' + allies.map(function (a) { return a.lv; }).join();
     if (s === lastHud) return; lastHud = s;
-    $('score').textContent = G.score; $('lvl').textContent = '스테이지 ' + (G.stage + 1); $('runCoin').textContent = G.runCoins ? '코인 +' + G.runCoins : '';
+    $('score').textContent = G.score; $('lvl').textContent = '스테이지 ' + (G.stage + 1) + ' · 웨이브 ' + (G.wave || 1); $('runCoin').textContent = (G.boss ? '보스전' : '처치 ' + (G.waveKills || 0) + '/' + (G.waveNeed || 14)) + (G.runCoins ? ' · 코인 +' + G.runCoins : '');
     var h = ''; for (var i = 0; i < G.lives; i++) h += '♥'; $('lives').textContent = h || '·';
     $('bombN').textContent = G.bombs; bombBtn.disabled = G.bombs <= 0; $('wpn').textContent = 'Lv.' + G.weapon + ' ' + WNAME[G.weapon]; $('shd').textContent = G.shield ? '켜짐' : '없음'; $('ally').textContent = allies.length ? allies.map(function (a) { return a.lv; }).join('·') : '0';
   }
@@ -1237,7 +1249,7 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
   function start() {
     if (!T) return;
     clearAll();
-    G.t = 0; G.score = 0; G.runCoins = 0; G.lives = DF.lives; G.bombs = DF.bombs; G.weapon = 1; G.shield = false; G.inv = 0; G.shake = 0; G.spawnT = 1; G.formT = 8; G.bossN = 0; G.nextBoss = 55; G.boss = null; G.level = 1; G.stage = 0; shuffleOrder(0); G.stageT = 0; G.turnT = 0; G.obsT = 9; G.kills = 0; setStage(0, true); setDir('up', true); P.tnx = HOME.up[0]; P.tny = HOME.up[1]; G.volley = 0;
+    G.t = 0; G.score = 0; G.runCoins = 0; G.wave = 1; G.waveKills = 0; G.waveNeed = waveNeedFor(1); G.lives = DF.lives; G.bombs = DF.bombs; G.weapon = 1; G.shield = false; G.inv = 0; G.shake = 0; G.spawnT = 1; G.formT = 8; G.bossN = 0; G.nextBoss = 55; G.boss = null; G.level = 1; G.stage = 0; shuffleOrder(0); G.stageT = 0; G.turnT = 0; G.obsT = 9; G.kills = 0; setStage(0, true); setDir('up', true); P.tnx = HOME.up[0]; P.tny = HOME.up[1]; G.volley = 0;
     P.nx = P.tnx = 0; P.ny = P.tny = -0.62; P.x = gv.x; P.z = gv.z; $('boss').hidden = true; lastHud = '';
     G.magnet = false; G.coinX = 1; var used = [];
     POTIONS.forEach(function (p) {
@@ -1261,7 +1273,7 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
     ovTitle.textContent = '게임 오버';
     var lbRank = G.score > 0 ? lbSaveLocal(G.score, G.stage + 1) : 0; if (G.score > 0) submitScore(G.score, G.stage + 1, DK);
     var earn = Math.floor((G.score / 80 + G.stage * 15) * DF.coin * (G.coinX || 1) * collMult()); coins += earn; saveShop(); paintCoins();
-    ovText.innerHTML = '<span class="big">점수 ' + G.score + ' · 스테이지 ' + (G.stage + 1) + '</span><br>[' + DF.name + '] ' + (nb && G.score > 0 ? '최고 기록이에요!' : '최고 기록 ' + G.best) + (lbRank ? '<br>내 기록 ' + lbRank + '위' : '') + '<br>코인 +' + (earn + (G.runCoins || 0)) + (G.runCoins ? ' (주운 것 ' + G.runCoins + ' + 정산 ' + earn + ')' : '');
+    ovText.innerHTML = '<span class="big">점수 ' + G.score + ' · 스테이지 ' + (G.stage + 1) + ' · 웨이브 ' + (G.wave || 1) + '</span><br>[' + DF.name + '] ' + (nb && G.score > 0 ? '최고 기록이에요!' : '최고 기록 ' + G.best) + (lbRank ? '<br>내 기록 ' + lbRank + '위' : '') + '<br>코인 +' + (earn + (G.runCoins || 0)) + (G.runCoins ? ' (주운 것 ' + G.runCoins + ' + 정산 ' + earn + ')' : '');
     startBtn.textContent = '다시 도전'; diffEl.hidden = false; shopBtn.hidden = false; lbBtn.hidden = false; setTimeout(function () { if (G.state === 'over') overlay.hidden = false; }, 700);
   }
   function togglePause() {
