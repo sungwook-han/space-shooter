@@ -126,6 +126,18 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); mar
 .shop .cc { font-size: 12px; padding: 5px 8px; border-radius: 9px; border: 1.5px solid var(--rc); color: var(--rc); }
 .shop .cc.no { border-color: rgba(255,255,255,.18); color: rgba(255,255,255,.3); }
 @media (prefers-reduced-motion: reduce) { .shop .gcard { animation: none; } }
+.cards { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px 16px; background: rgba(4, 6, 26, .96); }
+.cards[hidden] { display: none; }
+.cards h2 { margin: 0; font-size: 26px; text-shadow: 0 0 14px rgba(255,213,74,.6); }
+.cards p { margin: 0; font-size: 14px; color: var(--muted); }
+.cdeck { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 10px; }
+.cdeck button { font: inherit; text-align: left; display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px; cursor: pointer; color: #fff; background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(0,0,0,.4)); border: 2px solid var(--rc); box-shadow: 0 0 16px var(--rc); }
+.cdeck .ic { font-size: 30px; width: 44px; text-align: center; flex: none; color: var(--rc); text-shadow: 0 0 12px var(--rc); }
+.cdeck b { display: block; font-size: 17px; color: var(--rc); }
+.cdeck span { display: block; font-size: 13px; color: var(--fg); margin-top: 2px; }
+.cdeck i { font-style: normal; font-size: 12px; color: var(--gold); }
+.skbar { position: absolute; left: 10px; bottom: 70px; display: flex; flex-wrap: wrap; gap: 4px; max-width: 70%; pointer-events: none; }
+.skbar span { font-size: 11px; padding: 3px 7px; border-radius: 9px; border: 1.5px solid var(--rc); color: var(--rc); background: rgba(4,6,26,.6); white-space: nowrap; }
 .overlay button:focus-visible, .right button:focus-visible, #bombBtn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 @media (hover: none) { .kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { .toast, .boss b { transition: none; } }
@@ -145,6 +157,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); mar
     </div>
     <div id="cockpit" hidden><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L0 90 Q10 93 24 95 L40 96.5 L60 96.5 L76 95 Q90 93 100 90 L100 100Z" fill="#0b0f26" stroke="#4a6bff" stroke-width=".4"/><path d="M0 0 L0 40 L3 100 L0 100Z M100 0 L100 40 L97 100 L100 100Z" fill="#0b0f26"/></svg><i class="ch"></i></div>
     <div class="toast" id="toast"></div>
+    <div class="skbar" id="skBar"></div>
     <div class="bottom">
       <div class="power">화력 <b id="wpn">1</b> · 방어막 <b id="shd">없음</b> · 동료 <b id="ally">0</b></div>
       <button id="bombBtn" type="button" aria-label="폭탄">
@@ -171,6 +184,11 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); mar
     <button id="startBtn" type="button">출발!</button>
     <button id="lbBtn" class="sub" type="button">리더보드</button>
     <button id="shopBtn" class="sub" type="button">상점 · <span id="coinN">0</span>코인</button>
+  </div>
+  <div class="cards" id="cards" hidden>
+    <h2>스킬 카드 선택</h2>
+    <p id="cardsSub">5웨이브 클리어 보상! 한 장을 골라요</p>
+    <div class="cdeck" id="cdeck"></div>
   </div>
   <div class="shop" id="lb" hidden>
     <h2>리더보드</h2>
@@ -901,9 +919,9 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
   }
 
   function updateEnemies(dt) {
-    var sm = (1 + (G.level - 1) * 0.08) * F.vm * DF.spd;
+    var sm0 = (1 + (G.level - 1) * 0.08) * F.vm * DF.spd, sm = sm0;
     for (var i = enemies.length - 1; i >= 0; i--) {
-      var e = enemies[i]; e.t += dt; e.life += dt;
+      var e = enemies[i]; e.t += dt; e.life += dt; sm = sm0 * (e.slow > 0 ? 0.5 : 1); if (e.slow > 0) e.slow -= dt;
       if (e.type === 'drone') e.z += e.v * sm * dt;
       else if (e.type === 'zig') { e.z += e.v * sm * dt; e.x = e.x0 + Math.sin(e.t * 2.4) * 2.6; }
       else if (e.type === 'rock') { e.z += e.v * sm * dt; e.x += e.vx * dt; if (e.spr) e.spr.rotation.z += e.spin[1] * 0.5 * dt; else { e.g.rotation.x += e.spin[0] * dt; e.g.rotation.y += e.spin[1] * dt; } }
@@ -1007,7 +1025,8 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
       G.spawnT = Math.max(G.spawnT, 2.4); popFlash(0.25);
       if (w % 5 === 0) dropPU(P.x, P.z - 9, G.lives < 4 ? 'L' : 'B');
       toast('웨이브 ' + w + ' 클리어! 코인 +' + bonus + (w % 5 === 0 ? ' · 보너스 아이템!' : ''));
-      setTimeout(function () { if (G.state === 'playing') toast('웨이브 ' + G.wave + ' 시작'); }, 1500);
+      if (w % 5 === 0) setTimeout(function () { if (G.state === 'playing') openCards(w); }, 1100);
+      else setTimeout(function () { if (G.state === 'playing') toast('웨이브 ' + G.wave + ' 시작'); }, 1500);
     }
     hud();
   }
@@ -1056,7 +1075,7 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
     if (G.lives <= 0) gameOver();
   }
   var bolts = [];
-  function makeBolt(x, z, delay) {
+  function makeBolt(x, z, delay, dmg) {
     var g = new T.Group(), pts = [], n = 12, i;
     for (i = 0; i <= n; i++) pts.push(new T.Vector3(i === 0 ? 0 : rnd(-0.6, 0.6), i * 1.5, i === 0 ? 0 : rnd(-0.6, 0.6)));
     var gm = new T.BufferGeometry().setFromPoints(pts);
@@ -1064,11 +1083,11 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
     pts.forEach(function (pt, k) { var sp = glow(0xa8d8ff, 0.5 + (n - k) * 0.05, 0.55); sp.position.copy(pt); g.add(sp); });
     g.add(glow(0xdcecff, 3.0, 0.7));
     var rg = new T.Mesh(geo.ring, new T.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.6, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.05; g.add(rg);
-    g.position.set(x, 0, z); g.visible = false; world.add(g); bolts.push({ g: g, x: x, z: z, d: delay, t: 0, rg: rg, fired: false });
+    g.position.set(x, 0, z); g.visible = false; world.add(g); bolts.push({ g: g, x: x, z: z, d: delay, t: 0, rg: rg, fired: false, dmg: dmg });
   }
   function strike(b) {
     explode(b.x, b.z, 0x9ad0ff, 1.0, 10);
-    for (var i = enemies.length - 1; i >= 0; i--) { var e = enemies[i]; if (e.z > F.act - 1 && hit2(e.x, e.z, e.type === 'boss' ? 0 : e.r, b.x, b.z, e.type === 'boss' ? 2.3 + e.hw : 2.3)) damage(e, e.type === 'boss' ? 9 : 8, i); }
+    for (var i = enemies.length - 1; i >= 0; i--) { var e = enemies[i]; if (e.z > F.act - 1 && hit2(e.x, e.z, e.type === 'boss' ? 0 : e.r, b.x, b.z, e.type === 'boss' ? 2.3 + e.hw : 2.3)) damage(e, b.dmg || (e.type === 'boss' ? 9 : 8), i); }
   }
   function updateBolts(dt) {
     for (var i = bolts.length - 1; i >= 0; i--) {
@@ -1170,6 +1189,7 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
         if (hit && e.z > F.act) {
           spark(b.x, b.z, b.col, 0.9, 0.18, rnd(-3, 3), 0, rnd(-1, 3)); b.hit.push(e);
           if (b.pierce > 0) b.pierce--; else dead = true;
+          if (G.sk && G.sk.poison) e.pois = 3 + G.sk.poison;
           damage(e, b.dmg, j); if (dead) break;
         }
       }
@@ -1205,9 +1225,98 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
     $('bombN').textContent = G.bombs; bombBtn.disabled = G.bombs <= 0; $('wpn').textContent = 'Lv.' + G.weapon + ' ' + WNAME[G.weapon]; $('shd').textContent = G.shield ? '켜짐' : '없음'; $('ally').textContent = allies.length ? allies.map(function (a) { return a.lv; }).join('·') : '0';
   }
 
+  /* ---------- skill cards ---------- */
+  var SKILLS = [
+    { id: 'judge',   name: '신의 심판', ic: '⚡', c: '#9ad0ff', d: function (l) { return '몇 초마다 번개 ' + (2 + l) + '개가 적 위에 떨어져요'; } },
+    { id: 'poison',  name: '독성',      ic: '☣', c: '#5aff7a', d: function (l) { return '내 총알에 맞은 적이 ' + (3 + l) + '초 동안 독으로 계속 피해를 입어요'; } },
+    { id: 'snow',    name: '눈의 공격', ic: '❄', c: '#d8f0ff', d: function (l) { return '눈보라가 앞쪽 적에게 피해를 주고 느리게 만들어요'; } },
+    { id: 'domain',  name: '영역 전개', ic: '◎', c: '#b06aff', d: function (l) { return '내 주변에 영역이 펼쳐져 안의 적이 계속 피해를 입어요'; } },
+    { id: 'double',  name: '더블 공격', ic: '‖', c: '#ffd54a', d: function (l) { return '총알이 양옆에 두 줄 더 나가요'; } },
+    { id: 'trident', name: '삼지창',    ic: 'Ψ', c: '#6df3ff', d: function (l) { return '적을 뚫는 창 ' + (l >= 3 ? 5 : 3) + '개를 앞으로 쏴요'; } },
+    { id: 'paradox', name: '패러독스',  ic: '∞', c: '#ff6ad0', d: function (l) { return '주변 적 총알을 되돌려 적에게 피해를 줘요'; } },
+    { id: 'admin',   name: '관리자',    ic: '⚙', c: '#ff4a5a', d: function (l) { return '화면 전체 적에게 큰 피해를 주는 관리자 권한을 써요'; } }
+  ];
+  var SKA = 0.48, domainM = null;
+  function skLv(id) { return (G.sk && G.sk[id]) || 0; }
+  function skLm(id) { return 1 + 0.25 * (skLv(id) - 1); }
+  function skD(id) { return SKA * (10 + 4 * (G.weapon - 1)) * skLm(id); }
+  function paintSk() {
+    var bar = $('skBar'); bar.innerHTML = '';
+    SKILLS.forEach(function (k) { var l = skLv(k.id); if (!l) return; var sp = document.createElement('span'); sp.style.setProperty('--rc', k.c); sp.textContent = k.name + ' Lv.' + l; bar.appendChild(sp); });
+  }
+  function openCards(w) {
+    var pool = SKILLS.filter(function (k) { return skLv(k.id) < 5; });
+    if (!pool.length) { gainCoins(100); toast('스킬이 모두 최고 레벨! 코인 +100'); return; }
+    var pick = [], i; while (pick.length < 3 && pool.length) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    var deck = $('cdeck'); deck.innerHTML = ''; $('cardsSub').textContent = '웨이브 ' + w + ' 클리어 보상! 한 장을 골라요';
+    pick.forEach(function (k, n) {
+      var l = skLv(k.id), b = document.createElement('button'); b.type = 'button'; b.style.setProperty('--rc', k.c);
+      var ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = k.ic;
+      var tx = document.createElement('div'), nm = document.createElement('b'), ds = document.createElement('span'), lv = document.createElement('i');
+      nm.textContent = (n + 1) + '. ' + k.name; ds.textContent = k.d(l + 1); lv.textContent = l ? 'Lv.' + l + ' → Lv.' + (l + 1) : '새 스킬';
+      tx.appendChild(nm); tx.appendChild(ds); tx.appendChild(lv); b.appendChild(ic); b.appendChild(tx);
+      b.addEventListener('click', function () { chooseSkill(k); }); deck.appendChild(b);
+    });
+    G.state = 'cards'; $('cards').hidden = false;
+  }
+  function chooseSkill(k) {
+    if (G.state !== 'cards') return;
+    G.sk[k.id] = skLv(k.id) + 1; G.skT[k.id] = 0.8; $('cards').hidden = true; G.state = 'playing'; paintSk(); toast(k.name + ' Lv.' + G.sk[k.id]);
+    setTimeout(function () { if (G.state === 'playing') toast('웨이브 ' + G.wave + ' 시작'); }, 1300);
+  }
+  function aimEnemies() { return enemies.filter(function (e) { return e.z > F.act; }); }
+  function skillTick(dt) {
+    if (!G.sk) return; var T0 = G.skT, id, e, i, j;
+    function due(id, iv) { T0[id] = (T0[id] === undefined ? 1 : T0[id]) - dt; if (T0[id] > 0) return false; T0[id] = iv; return true; }
+    if (skLv('judge') && due('judge', Math.max(1.8, 4.6 - 0.4 * (skLv('judge') - 1)))) {
+      var tg = aimEnemies(); if (!tg.length) T0.judge = 0.7; else { for (i = 0; i < 2 + skLv('judge') && tg.length; i++) { e = tg.splice(Math.floor(Math.random() * tg.length), 1)[0]; makeBolt(e.x, e.z, i * 0.09, skD('judge')); } }
+    }
+    if (skLv('poison')) {
+      var pd = skD('poison') * 0.7 * dt;
+      for (i = enemies.length - 1; i >= 0; i--) { e = enemies[i]; if (e.pois > 0) { e.pois -= dt; e.pT = (e.pT || 0) - dt; if (e.pT <= 0) { e.pT = 0.22; spark(e.x + rnd(-0.5, 0.5), e.z + rnd(-0.5, 0.5), 0x5aff7a, 0.7, 0.4, 0, 0, rnd(-1, 1)); } damage(e, pd, i); } }
+    }
+    if (skLv('snow') && due('snow', Math.max(2.5, 5.5 - 0.5 * (skLv('snow') - 1)))) {
+      var hw = 4.5 + 0.4 * skLv('snow'), any = false;
+      for (i = enemies.length - 1; i >= 0; i--) { e = enemies[i]; if (e.z > F.act && e.z < P.z - 1 && e.z > P.z - 13 && Math.abs(e.x - P.x) < hw + (e.hw || 0)) { any = true; e.slow = 2.5 + 0.3 * skLv('snow'); damage(e, skD('snow'), i); } }
+      for (j = 0; j < 26; j++) spark(P.x + rnd(-hw, hw), P.z - rnd(1, 13), 0xd8f0ff, rnd(0.5, 1.1), 0.7, rnd(-1, 1), 0, rnd(1, 4));
+      if (!any) T0.snow = 1;
+    }
+    if (skLv('domain')) {
+      var R = 2.4 + 0.45 * skLv('domain');
+      if (!domainM) { domainM = new T.Group(); var rg = new T.Mesh(geo.ring, new T.MeshBasicMaterial({ color: 0xb06aff, transparent: true, opacity: 0.6, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); rg.rotation.x = -Math.PI / 2; domainM.add(rg); domainM.add(glow(0xb06aff, 2.2, 0.28)); domainM.userData.rg = rg; world.add(domainM); }
+      domainM.visible = true; domainM.position.set(P.x, 0.04, P.z); domainM.scale.setScalar(R * 0.95); domainM.userData.rg.rotation.z += dt * 1.5;
+      if (due('domain', 0.45)) for (i = enemies.length - 1; i >= 0; i--) { e = enemies[i]; if (e.z > F.act && hit2(e.x, e.z, e.type === 'boss' ? e.hw : e.r, P.x, P.z, R)) { damage(e, skD('domain') * 0.45, i); spark(e.x, e.z, 0xb06aff, 0.8, 0.25, 0, 0, 0); } }
+    }
+    if (skLv('double') && due('double', 0.1)) {
+      [-0.6, 0.6].forEach(function (dx) {
+        var g = new T.Group(), cy = mk(geo.cyl, bmat(0xffd54a), 0.05, 0.9, 0.05); cy.rotation.x = Math.PI / 2; g.add(cy); g.add(glow(0xffd54a, 0.9, 0.8)); g.position.set(P.x + dx, 0, P.z - 1.3); world.add(g);
+        pBul.push({ m: g, x: P.x + dx, z: P.z - 1.3, vx: 0, vz: -40, dmg: SKA * skLm('double'), pierce: 0, home: false, hit: [], col: 0xffd54a });
+      });
+    }
+    if (skLv('trident') && due('trident', Math.max(1.6, 3.2 - 0.3 * (skLv('trident') - 1)))) {
+      (skLv('trident') >= 3 ? [-0.4, -0.2, 0, 0.2, 0.4] : [-0.22, 0, 0.22]).forEach(function (ang) {
+        var g = new T.Group(), cy = mk(geo.cyl, bmat(0x6df3ff), 0.12, 2.8, 0.12); cy.rotation.x = Math.PI / 2; g.add(cy); g.add(glow(0x6df3ff, 1.6, 0.9)); g.position.set(P.x, 0, P.z - 1.5); g.rotation.y = -ang; world.add(g);
+        pBul.push({ m: g, x: P.x, z: P.z - 1.5, vx: Math.sin(ang) * 34, vz: -Math.cos(ang) * 34, dmg: skD('trident'), pierce: 99, home: false, hit: [], col: 0x6df3ff });
+      });
+    }
+    if (skLv('paradox') && due('paradox', Math.max(3.5, 6.5 - 0.5 * (skLv('paradox') - 1)))) {
+      var near = []; for (i = eBul.length - 1; i >= 0; i--) if (hit2(eBul[i].x, eBul[i].z, 0, P.x, P.z, 9)) near.push(i);
+      if (!near.length) T0.paradox = 0.8; else {
+        var tg2 = aimEnemies(), cnt = 0; spark(P.x, P.z, 0xff6ad0, 3.5, 0.35, 0, 0, 0);
+        near.forEach(function (bi) { var b = eBul[bi]; spark(b.x, b.z, 0xff6ad0, 1.1, 0.3, 0, 0, 0); world.remove(b.m); eBul.splice(bi, 1); if (cnt < 8 + 2 * skLv('paradox') && tg2.length) { cnt++; var t2 = tg2[Math.floor(Math.random() * tg2.length)], ix = enemies.indexOf(t2); if (ix >= 0) { damage(t2, skD('paradox') * 0.6, ix); spark(t2.x, t2.z, 0xff6ad0, 1.3, 0.3, 0, 0, 0); } } });
+      }
+    }
+    if (skLv('admin') && due('admin', Math.max(7, 15 - 1.5 * (skLv('admin') - 1)))) {
+      var tg3 = aimEnemies(); if (!tg3.length) T0.admin = 1; else {
+        popFlash(0.3); G.shake = Math.max(G.shake, 0.6); toast('관리자 권한 발동!');
+        for (i = enemies.length - 1; i >= 0; i--) { e = enemies[i]; if (e.z > F.act) { damage(e, skD('admin') * 2.5, i); spark(e.x, e.z, 0xff4a5a, 2.2, 0.4, 0, 0, 0); } }
+        for (i = eBul.length - 1; i >= 0; i--) { spark(eBul[i].x, eBul[i].z, 0xff4a5a, 0.9, 0.25, 0, 0, 0); world.remove(eBul[i].m); } eBul.length = 0;
+      }
+    }
+  }
   function frame(now) {
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (G.state === 'playing') update(dt);
+    if (G.state === 'playing') { update(dt); skillTick(dt); }
     updateFx(dt);
     var playing = G.state === 'playing', k, i;
     for (k = 0; k < starLayers.length; k++) {
@@ -1249,7 +1358,7 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
   function start() {
     if (!T) return;
     clearAll();
-    G.t = 0; G.score = 0; G.runCoins = 0; G.wave = 1; G.waveKills = 0; G.waveNeed = waveNeedFor(1); G.lives = DF.lives; G.bombs = DF.bombs; G.weapon = 1; G.shield = false; G.inv = 0; G.shake = 0; G.spawnT = 1; G.formT = 8; G.bossN = 0; G.nextBoss = 55; G.boss = null; G.level = 1; G.stage = 0; shuffleOrder(0); G.stageT = 0; G.turnT = 0; G.obsT = 9; G.kills = 0; setStage(0, true); setDir('up', true); P.tnx = HOME.up[0]; P.tny = HOME.up[1]; G.volley = 0;
+    G.t = 0; G.score = 0; G.sk = {}; G.skT = {}; paintSk(); if (domainM) domainM.visible = false; G.runCoins = 0; G.wave = 1; G.waveKills = 0; G.waveNeed = waveNeedFor(1); G.lives = DF.lives; G.bombs = DF.bombs; G.weapon = 1; G.shield = false; G.inv = 0; G.shake = 0; G.spawnT = 1; G.formT = 8; G.bossN = 0; G.nextBoss = 55; G.boss = null; G.level = 1; G.stage = 0; shuffleOrder(0); G.stageT = 0; G.turnT = 0; G.obsT = 9; G.kills = 0; setStage(0, true); setDir('up', true); P.tnx = HOME.up[0]; P.tny = HOME.up[1]; G.volley = 0;
     P.nx = P.tnx = 0; P.ny = P.tny = -0.62; P.x = gv.x; P.z = gv.z; $('boss').hidden = true; lastHud = '';
     G.magnet = false; G.coinX = 1; var used = [];
     POTIONS.forEach(function (p) {
@@ -1549,13 +1658,14 @@ ART_SRC.city = ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAcFBQYF
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].indexOf(k) >= 0) e.preventDefault();
     keys[k] = true;
     if (e.repeat) return;
+    if (G.state === 'cards' && (k === '1' || k === '2' || k === '3')) { var cb = $('cdeck').children[+k - 1]; if (cb) cb.click(); return; }
     if (k === ' ' || k === 'b') { if (G.state === 'playing') useBomb(); else if (k === ' ' && (G.state === 'ready' || G.state === 'over')) start(); }
     else if (k === 'p' || k === 'Escape') togglePause();
     else if (k === 'Enter' && (G.state === 'ready' || G.state === 'over')) start();
   });
   document.addEventListener('keyup', function (e) { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
 
-  window.__dbg = { setPlaneArt: setPlaneArt, hit: hit, pullOnce: pullOnce, rollTier: rollTier, RARITY: RARITY, GW: GW, dropCoin: dropCoin, G: G, P: P, enemies: enemies, addEnemy: addEnemy, setStage: setStage, setDir: setDir, spawnSpecial: spawnSpecial, addMine: addMine, addSweeper: addSweeper, spawnObstacles: spawnObstacles, obs: obs, useBomb: useBomb, startUlt: startUlt, addAlly: addAlly, allies: allies, dropPU: dropPU, addBlock: addBlock, addGate: addGate, F: function () { return F; } };
+  window.__dbg = { openCards: openCards, SKILLS: SKILLS, setPlaneArt: setPlaneArt, hit: hit, pullOnce: pullOnce, rollTier: rollTier, RARITY: RARITY, GW: GW, dropCoin: dropCoin, G: G, P: P, enemies: enemies, addEnemy: addEnemy, setStage: setStage, setDir: setDir, spawnSpecial: spawnSpecial, addMine: addMine, addSweeper: addSweeper, spawnObstacles: spawnObstacles, obs: obs, useBomb: useBomb, startUlt: startUlt, addAlly: addAlly, allies: allies, dropPU: dropPU, addBlock: addBlock, addGate: addGate, F: function () { return F; } };
   if (!T) { ovText.textContent = '3D 화면을 불러오지 못했어요. 새로고침해 주세요.'; startBtn.hidden = true; }
   else { init(); fit(); hud(); requestAnimationFrame(function (t) { last = t; frame(t); }); }
 })();
